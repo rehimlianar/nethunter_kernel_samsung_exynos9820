@@ -1,0 +1,36 @@
+name: NetHunter Kernel Build
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        type: choice
+        options: [beyond0lte, beyond1lte, beyond2lte]
+        default: beyond1lte
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      DEVICE: ${{ inputs.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev cpio zip gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+      - run: git clone --depth=1 https://github.com/kdrag0n/proton-clang "$HOME/clang"
+      - run: |
+          set -o pipefail
+          export PATH="$HOME/clang/bin:$PATH"
+          ARGS=(O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-)
+          make "${ARGS[@]}" "nethunter_${DEVICE}_defconfig"
+          make -j"$(nproc)" "${ARGS[@]}" 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-${{ inputs.device }}
+          path: |
+            build.log
+            out/.config
+            out/arch/arm64/boot/Image*
+            out/arch/arm64/boot/dts/**/*.dtb*
